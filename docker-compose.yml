@@ -1,0 +1,59 @@
+name: olist-dbt
+
+# Database ada di Neon (cloud). Alamat dan password dibaca dari file .env
+
+services:
+
+  # DbGate untuk melihat isi data lewat browser
+  dbgate:
+    image: dbgate/dbgate
+    container_name: olist_dbgate
+    ports:
+      - "25424:3000"            # buka http://localhost:25424
+    environment:
+      CONNECTIONS: olist
+      LABEL_olist: "Olist (Neon)"
+      SERVER_olist: ${NEON_HOST}
+      PORT_olist: "5432"
+      USER_olist: ${NEON_USER}
+      PASSWORD_olist: ${NEON_PASSWORD}
+      DATABASE_olist: ${NEON_DB}
+      USE_SSL_olist: "1"
+      ENGINE_olist: postgres@dbgate-plugin-postgres
+    volumes:
+      - dbgate-data:/root/.dbgate
+
+  # dbt
+  dbt:
+    build: ./docker/dbt
+    profiles: ["dbt"]           # hanya jalan saat dipanggil
+    environment:
+      DBT_PROFILES_DIR: /usr/app
+      NEON_HOST: ${NEON_HOST}
+      NEON_USER: ${NEON_USER}
+      NEON_PASSWORD: ${NEON_PASSWORD}
+      NEON_DB: ${NEON_DB}
+    volumes:
+      - .:/usr/app
+    working_dir: /usr/app
+
+  # dbt-docs untuk dokumentasi dan gambar alur data
+  dbt-docs:
+    build: ./docker/dbt
+    container_name: olist_docs
+    profiles: ["docs"]          # dinyalakan nanti, setelah model dibuat
+    environment:
+      DBT_PROFILES_DIR: /usr/app
+      NEON_HOST: ${NEON_HOST}
+      NEON_USER: ${NEON_USER}
+      NEON_PASSWORD: ${NEON_PASSWORD}
+      NEON_DB: ${NEON_DB}
+    volumes:
+      - .:/usr/app
+    working_dir: /usr/app
+    ports:
+      - "25480:8080"            # buka http://localhost:25480
+    command: bash -c "dbt docs generate && exec dbt docs serve --host 0.0.0.0 --port 8080"
+
+volumes:
+  dbgate-data:

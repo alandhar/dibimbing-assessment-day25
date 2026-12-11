@@ -1,11 +1,11 @@
-name: 'dbt_assignment'
+name: 'olist_pipeline'
 version: '1.0.0'
 config-version: 2
 
-# Reuse the SAME connection as the lecture project (root profiles.yml,
-# resolved via DBT_PROFILES_DIR=/usr/app inside the dbt container).
-profile: 'dbt_class'
+# Harus sama dengan nama di profiles.yml
+profile: 'olist'
 
+# Lokasi file
 model-paths: ["models"]
 seed-paths: ["seeds"]
 macro-paths: ["macros"]
@@ -15,18 +15,30 @@ test-paths: ["tests"]
 target-path: "target"
 clean-targets: ["target", "dbt_packages"]
 
+# Data CSV disimpan di schema raw
+seeds:
+  olist_pipeline:
+    +schema: raw
+    # Kode pos dibaca sebagai teks, supaya angka 0 di depan tidak hilang
+    olist_customers_dataset:
+      +column_types:
+        customer_zip_code_prefix: text
+    olist_sellers_dataset:
+      +column_types:
+        seller_zip_code_prefix: text
+    olist_geolocation_dataset:
+      +column_types:
+        geolocation_zip_code_prefix: text
+
+# Aturan untuk setiap lapisan model
 models:
-  dbt_assignment:
-    # Your models land in schema `dev_assignment`, isolated from the
-    # lecture demo (which uses `dev`). Nothing you build here clashes.
-    +schema: assignment
+  olist_pipeline:
     staging:
       +materialized: view
+      +schema: staging
     intermediate:
-      +materialized: table
+      +materialized: view
+      +schema: intermediate
     marts:
       +materialized: table
-
-seeds:
-  dbt_assignment:
-    +schema: assignment
+      +schema: marts

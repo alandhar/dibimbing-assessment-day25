@@ -1,0 +1,10 @@
+# Berisi password, jangan pernah di-commit
+.env
+
+# Hasil kerja dbt (dibuat ulang otomatis)
+target/
+logs/
+dbt_packages/
+.user.yml
+
+.DS_Store
