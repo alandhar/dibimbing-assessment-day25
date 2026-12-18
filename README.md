@@ -326,3 +326,31 @@ Rencana pengembangan:
 - Menambah tes yang lebih ketat (misalnya rentang nilai dan kesegaran data) dan mengujinya dengan data rusak.
 - Menjalankan `dbt build` otomatis dengan CI setiap ada perubahan, dan menjadwalkannya, misalnya dengan Airflow atau cron.
 - Menambah dashboard di atas tabel mart.
+
+## Refleksi
+
+### 1. Bagian mana yang paling membuat saya paham pentingnya modularisasi dan kualitas data?
+
+Bagian intermediate dan mart, saat tabel mulai digabung. Waktu pesanan, barang, dan pembayaran digabung langsung, hasilnya 117.601 baris, padahal pesanannya cuma 99.441. Total pembayaran ikut naik 27% (dari R$ 16,0 juta jadi R$ 20,3 juta). Query-nya jalan tanpa error, angkanya saja yang salah. Penyebabnya satu pesanan bisa punya banyak barang dan banyak pembayaran, jadi barisnya berlipat.
+
+Dari situ saya paham kenapa pipeline dipisah per lapisan:
+
+- Staging hanya merapikan, jadi jumlah barisnya harus sama dengan data mentah.
+- Intermediate meringkas jadi satu baris per pesanan sebelum digabung.
+- Mart baru menggabungkan tabel yang sudah satu baris per pesanan.
+
+Kalau ada angka yang janggal, saya tahu harus mencarinya di lapisan mana. Test menjaga hasilnya: dua test singular memastikan jumlah baris `fct_orders` sama dengan `stg_orders`, dan total uangnya sama dengan data sumber.
+
+Pengaruhnya ke dataset akhir: `fct_orders` tepat 99.441 baris, total uangnya sama dengan sumber, dan masalah di data (ulasan ganda, lokasi di luar Brasil, pesanan tanpa barang) ditangani di satu tempat, jadi semua orang yang memakai tabel ini mendapat angka yang sama.
+
+### 2. Insight apa yang membuat saya sadar bahwa pipeline bukan hanya soal menulis SQL?
+
+Menulis SQL-nya ternyata bagian yang paling sebentar. Yang saya sadari:
+
+- **Periksa data dulu.** Keputusan seperti memakai ulasan terbaru dan memilih cara bayar utama datang dari temuan di data, bukan dari SQL.
+- **Test lolos belum tentu berarti benar.** Test di proyek ini lolos karena datanya sudah diperiksa dulu. Fungsinya menjaga kalau nanti ada yang berubah. Test saya juga belum diuji dengan data yang sengaja dirusak.
+- **Dokumentasi mencatat yang tidak kelihatan dari kode**, misalnya kenapa `payment_total` tidak selalu sama dengan `items_total`, atau kenapa 610 produk tidak punya kategori. Semua kolom sudah saya beri deskripsi, jadi orang lain tidak perlu menebak.
+- **Best practices bikin pipeline bisa dirawat orang lain**: struktur folder, penamaan, `ref()` dan `source()`, password di `.env`, dan README. Orang lain cukup menjalankan `dbt build` untuk mendapat hasil yang sama.
+- **Menjalankan dari awal sampai akhir menunjukkan masalah yang tidak kelihatan di SQL**, seperti memuat satu juta baris dengan `dbt seed` yang butuh hampir 8,5 menit.
+
+Jadi pipeline yang baik bukan hanya SQL yang benar hari ini, tetapi juga punya test, dokumentasi, dan aturan yang sama supaya tetap benar ketika data atau orangnya berubah.
