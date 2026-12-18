@@ -4,7 +4,7 @@ version: 2
 # Tabel ini sudah dimuat oleh `dbt seed` ke schema `raw`; di sini hanya dideklarasikan, diberi
 # nama yang bersih (identifier = nama tabel asli di database), dan diberi keterangan.
 # Model staging membacanya dengan {{ source('olist', 'orders') }}.
-# Tes di source sengaja sedikit (3); pemeriksaan lainnya ada di staging dan mart.
+# Tes di source sengaja sedikit (3). Pemeriksaan lainnya ada di staging, intermediate, dan mart.
 sources:
   - name: olist
     description: "Data e-commerce Olist (Brasil, 2016-2018) yang dimuat apa adanya ke schema raw."
@@ -65,8 +65,8 @@ sources:
       - name: order_reviews
         identifier: olist_order_reviews_dataset
         description: >
-          Ulasan pembeli. review_id dan order_id TIDAK unik di sini (ada ulasan ganda per pesanan,
-          98.673 pesanan untuk 99.224 baris). Dirapikan di intermediate.
+          Ulasan pembeli. review_id dan order_id tidak unik: satu pesanan bisa punya lebih dari satu ulasan
+          (99.224 baris untuk 98.673 pesanan). Dirapikan di intermediate.
         columns:
           - name: review_score
             description: "Bintang 1 sampai 5."

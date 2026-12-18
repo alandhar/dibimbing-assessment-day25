@@ -7,8 +7,8 @@ models:
   - name: fct_orders
     description: >
       Fakta pesanan. Satu baris = satu pesanan (99.441), semua status ikut. Uang dan jumlah yang kosong
-      bernilai 0. Total bayar (payment_total) tidak selalu sama dengan items_total: bisa ada bunga cicilan,
-      voucher, dan 775 pesanan punya pembayaran tanpa barang.
+      bernilai 0. payment_total tidak selalu sama dengan items_total, karena ada bunga cicilan, voucher,
+      dan 775 pesanan yang punya pembayaran tapi tanpa barang.
     columns:
       - name: order_id
         description: "Kunci pesanan."

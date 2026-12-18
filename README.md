@@ -4,19 +4,40 @@ Assignment Dibimbing Batch 16 (Data Engineering) oleh Muhamad Alan Dharma.
 
 Pipeline data memakai dbt dan PostgreSQL untuk mengubah data mentah toko online Brasil ([Olist, 2016–2018](https://www.kaggle.com/datasets/olistbr/brazilian-ecommerce)) menjadi tabel yang rapi dan siap dianalisis, misalnya untuk melihat penjualan per bulan atau produk yang paling laku.
 
+## Alur Singkat
+
+Alurnya seperti memasak: bahan mentah dibersihkan, diracik, lalu disajikan.
+
+```
+CSV  →  Raw  →  Staging  →  Intermediate  →  Mart
+```
+
+| Tahap | Ibaratnya | Yang dilakukan |
+|-------|-----------|----------------|
+| Raw | bahan mentah dari pasar | sembilan file CSV dimuat ke database apa adanya |
+| Staging | bahan dicuci dan dipotong | nama kolom dan tipe data dirapikan, satu model untuk satu tabel |
+| Intermediate | bahan diracik | tabel yang barisnya banyak diringkas jadi satu baris per pesanan |
+| Mart | makanan siap saji | tabel akhir yang dipakai untuk analisis |
+
+Semua model, dari data mentah sampai tabel akhir, bisa dilihat di gambar di bawah (hasil `dbt docs`). Kotak hijau adalah source, kotak biru adalah seed, model, dan tes.
+
+![Lineage graph](docs/lineage.png)
+
 ## Struktur Folder
 
 ```
 .
 ├── seeds/                  data mentah (file CSV)
 ├── models/
-│   ├── staging/            merapikan data
-│   ├── intermediate/       meringkas data
-│   └── marts/              tabel akhir siap analisis
-├── tests/                  pemeriksaan kualitas data
+│   ├── staging/            merapikan data (view)
+│   ├── intermediate/       meringkas data (view)
+│   └── marts/              tabel akhir siap analisis (table)
+├── tests/                  tes buatan sendiri (singular test)
 ├── macros/                 potongan SQL yang dipakai ulang
+├── docs/lineage.png        gambar alur data dari dbt docs
 ├── docker/dbt/Dockerfile   resep memasang dbt
 ├── docker-compose.yml      daftar program: dbt, DbGate, dbt-docs
+├── packages.yml            paket tambahan dbt (dbt_utils)
 ├── profiles.yml            cara dbt masuk ke database
 ├── dbt_project.yml         pengaturan proyek
 ├── .env.example            contoh isi file .env (alamat dan password database)
@@ -31,15 +52,62 @@ Pipeline data memakai dbt dan PostgreSQL untuk mengubah data mentah toko online 
 | Schema | `raw`, `staging`, `intermediate`, `marts` |
 | dbt | dbt Core 1.11 dengan adapter PostgreSQL, dijalankan di Docker |
 | Melihat isi data | DbGate di http://localhost:25424 |
-| Dokumentasi | dbt docs di http://localhost:25480 (dinyalakan setelah model dibuat) |
+| Dokumentasi | dbt docs di http://localhost:25480 |
 
 Alamat dan password database disimpan di file `.env` yang tidak ikut di-commit. Cara mengisinya ada di `.env.example`.
 
-Cek sambungan dbt ke database:
+## Cara Menjalankan dari Awal
 
-```bash
-docker compose run --rm dbt dbt debug
-```
+Yang dibutuhkan: Docker Desktop dan satu database PostgreSQL kosong di Neon.
+
+1. Ambil proyeknya.
+
+   ```bash
+   git clone git@github.com:alandhar/dibimbing-assessment-day25.git
+   cd dibimbing-assessment-day25
+   ```
+
+2. Salin `.env.example` menjadi `.env`, lalu isi dengan data database Neon (host, user, password, nama database).
+
+   ```bash
+   cp .env.example .env
+   ```
+
+3. Siapkan dbt: buat image-nya, pasang paket, lalu cek sambungan ke database.
+
+   ```bash
+   docker compose build dbt
+   docker compose run --rm dbt dbt deps
+   docker compose run --rm dbt dbt debug
+   ```
+
+4. Jalankan seluruh pipeline.
+
+   ```bash
+   docker compose run --rm dbt dbt build
+   ```
+
+   Perintah ini memuat 9 seed, membuat 13 view dan 4 tabel, lalu menjalankan 20 tes, semuanya sesuai urutan. Butuh sekitar 9 menit. Hampir semua waktunya habis untuk memuat CSV, terutama `geolocation` yang satu juta baris. Kalau raw sudah terisi dan ingin menjalankan modelnya saja:
+
+   ```bash
+   docker compose run --rm dbt dbt build --exclude resource_type:seed
+   ```
+
+5. Lihat dokumentasi dan lineage graph.
+
+   ```bash
+   docker compose --profile docs up -d dbt-docs
+   ```
+
+   Buka http://localhost:25480, pilih salah satu model, lalu klik ikon graph di pojok kanan bawah. Kalau sudah selesai: `docker compose stop dbt-docs`.
+
+6. Lihat isi tabel (boleh dilewati).
+
+   ```bash
+   docker compose up -d dbgate
+   ```
+
+   Buka http://localhost:25424.
 
 ## Data yang Dipakai
 
@@ -57,115 +125,204 @@ Sembilan file CSV. Nomor 1–5 adalah tabel minimal yang diminta assignment. Sem
 | 8 | `geolocation` | Titik lokasi untuk setiap kode pos | 1.000.163 |
 | 9 | `product_category_name_translation` | Nama kategori dalam bahasa Inggris | 71 |
 
+Data dimuat dengan `dbt seed`. Kode pos dibaca sebagai teks supaya angka 0 di depan tidak hilang.
+
 ## Source
 
-File `models/staging/_olist__sources.yml` mendeklarasikan sembilan tabel di schema `raw` sebagai source `olist`. Source tidak membuat atau mengubah data: ia memberi nama yang bersih (misalnya `orders` untuk tabel `olist_orders_dataset`) dan memeriksa tabel mentah sebelum diolah. Model staging membacanya dengan `{{ source('olist', 'orders') }}`.
+Source adalah daftar tabel mentah yang jadi titik awal dbt. Ia tidak membuat atau mengubah data. Ia hanya memberi nama yang bersih, misalnya `orders` untuk tabel `olist_orders_dataset`, supaya model staging cukup menulis `{{ source('olist', 'orders') }}`. Daftarnya ada di `models/staging/_olist__sources.yml`.
 
-Source hanya punya 3 pemeriksaan, sengaja sedikit: `order_id` di `orders` unik dan tidak kosong, dan setiap `customer_id` di `orders` ada di tabel `customers`. Pemeriksaan lainnya (kunci, hubungan antar tabel, nilai yang diperbolehkan) ada di staging dan mart. Jalankan dengan `docker compose run --rm dbt dbt test --select "source:olist"`. Paket `dbt_utils` (lihat `packages.yml`) dipasang dengan `dbt deps` untuk pemeriksaan di lapisan berikutnya.
+Tesnya sengaja sedikit, hanya tiga: `order_id` di `orders` tidak ada yang kembar dan tidak kosong, dan setiap pesanan punya pelanggan. Pemeriksaan lain ada di lapisan berikutnya.
 
-Hal yang ditemukan di data mentah dan dicatat di deskripsi source:
+Sebelum membuat model, data mentahnya diperiksa dulu. Hal-hal yang ketemu:
 
-- `order_reviews`: `review_id` dan `order_id` tidak unik (99.224 baris untuk 98.673 pesanan), jadi sengaja tidak dites unik. Dirapikan di intermediate.
-- `geolocation`: 1.000.163 titik untuk 19.015 kode pos, harus dirata-ratakan.
-- `customers`: 99.441 `customer_id` tetapi hanya 96.096 `customer_unique_id`.
-- `products`: 610 tanpa kategori, 13 kategori tanpa terjemahan, dan kolom `product_name_lenght`, `product_description_lenght` salah eja dari sumbernya.
-- `price` dan `payment_value` bertipe `double`, diubah ke `numeric` di staging. Kolom tanggal sudah bertipe `timestamp`.
+- `order_reviews`: satu pesanan bisa punya lebih dari satu ulasan (99.224 baris untuk 98.673 pesanan).
+- `geolocation`: satu kode pos punya banyak titik (1.000.163 titik untuk 19.015 kode pos).
+- `customers`: ada 99.441 `customer_id`, tetapi orangnya hanya 96.096 (`customer_unique_id`). Satu orang bisa punya beberapa `customer_id`.
+- `products`: 610 produk tidak punya kategori, 13 kategori tidak punya terjemahan, dan dua nama kolom salah eja dari sumbernya (`lenght`).
+- `price` dan `payment_value` bertipe `double`. Tanggalnya sudah bertipe `timestamp`.
+- Antar tabel tidak ada data yatim: setiap barang punya pesanan, produk, dan penjual, dan setiap pesanan punya pelanggan.
 
-## Staging: keputusan pembersihan
+## Staging: Merapikan Data
 
-Sembilan model staging (view di schema `staging`), satu per tabel sumber. Jumlah barisnya sama dengan tabel mentah (sudah dicocokkan satu per satu). Staging hanya merapikan, tidak menggabungkan, tidak menghitung, dan tidak membuang baris.
+Ada sembilan model staging, satu untuk setiap tabel sumber, berupa view di schema `staging`. Jumlah barisnya sama dengan tabel mentah (sudah dicocokkan satu per satu). Staging hanya merapikan. Tidak ada join, tidak ada hitungan, dan tidak ada baris yang dibuang.
 
-| Keputusan | Alasan |
+| Yang dilakukan | Kenapa |
 |---|---|
-| Nama kolom diseragamkan (`order_purchase_timestamp` → `purchased_at`, `geolocation_lat` → `latitude`, ejaan `lenght` → `length`) | nama pendek, konsisten, dan tanggal selalu berakhiran `_at` |
-| `price`, `freight_value`, `payment_value` dari `double` ke `numeric(12,2)` | uang tidak boleh bertipe desimal mengambang. Dicek: jumlah totalnya sama persis dengan raw dan tidak ada nilai dengan lebih dari 2 desimal |
-| Kota dan nama kategori huruf kecil, negara bagian huruf besar, spasi pinggir dibuang | supaya penulisan yang sama dianggap sama. Hasil cek: hanya 1 baris di `geolocation` yang berubah, sisanya sudah rapi |
-| Judul dan isi ulasan yang kosong dijadikan `NULL` | satu cara untuk "tidak ada isi" |
-| Tanggal yang kosong dibiarkan `NULL` | pesanan yang belum dikirim memang belum punya tanggal sampai; tidak diisi tebakan |
-| Tipe tanggal tidak diubah | `dbt seed` sudah membacanya sebagai `timestamp` |
-| Baris aneh dibiarkan dan dicatat di deskripsi kolom | 9 pembayaran bernilai 0, 3 cara bayar `not_defined`, 4 produk berat 0, 8 pesanan `delivered` tanpa tanggal sampai, 42 titik lokasi di luar Brasil. Staging tidak menghapus data; keputusan memakainya ada di lapisan berikutnya |
-| Ulasan ganda dan titik lokasi banyak per kode pos dibiarkan | dirapikan di intermediate, bukan di staging |
+| Nama kolom dibuat pendek dan seragam, misalnya `order_purchase_timestamp` jadi `purchased_at`, `geolocation_lat` jadi `latitude`, dan `lenght` jadi `length` | lebih mudah dibaca. Kolom waktu selalu berakhiran `_at` |
+| `price`, `freight_value`, `payment_value` diubah dari `double` ke `numeric(12,2)` | uang sebaiknya tidak disimpan sebagai desimal mengambang. Sudah dicek: total uangnya sama persis dengan sebelum diubah |
+| Kota dan kategori ditulis huruf kecil, negara bagian huruf besar, spasi di pinggir dibuang | supaya tulisan yang sama dianggap sama. Ternyata datanya sudah rapi, hanya 1 baris di `geolocation` yang berubah |
+| Judul dan isi ulasan yang kosong dijadikan `NULL` | supaya "tidak ada isi" hanya punya satu bentuk |
+| Tanggal yang kosong tetap `NULL` | pesanan yang belum sampai memang belum punya tanggal sampai. Tidak diisi tebakan |
+| Baris yang aneh dibiarkan, hanya dicatat di deskripsi | 9 pembayaran bernilai 0, 3 cara bayar `not_defined`, 4 produk berat 0, 8 pesanan `delivered` tanpa tanggal sampai, 42 titik lokasi di luar Brasil. Staging tidak menghapus data |
+| Ulasan ganda dan titik lokasi yang banyak dibiarkan | dirapikan di intermediate |
 
-Pemeriksaan di staging: `order_status` hanya berisi 8 nilai yang dikenal, kunci gabungan (`order_id`, `order_item_id`) unik, serta `customer_id` dan `product_id` unik.
+## Intermediate: Meringkas Jadi Satu Baris
 
-## Intermediate: meringkas ke satu baris per kunci
+Di sini jumlah baris berubah, dan itu disengaja. Tabel yang punya banyak baris untuk satu pesanan diringkas dulu, supaya nanti bisa digabung tanpa menggandakan angka.
 
-Empat model (view di schema `intermediate`). Di sinilah jumlah baris berubah, dan sengaja: tabel yang punya banyak baris per pesanan diringkas dulu, supaya bisa digabung ke mart tanpa menggandakan angka. Kalau `orders`, `order_items`, dan `order_payments` digabung langsung, hasilnya 117.601 baris (bukan 99.441) dan total pembayaran naik dari R$ 16.008.872 menjadi R$ 20.308.135 (+27%).
+Kalau `orders`, `order_items`, dan `order_payments` digabung langsung, hasilnya 117.601 baris, bukan 99.441. Total pembayaran ikut naik dari R$ 16.008.872 jadi R$ 20.308.135 (naik 27%), padahal pembayarannya sama.
 
-| Model | Dari | Menjadi | Aturan |
+| Model | Dari | Menjadi | Cara kerjanya |
 |---|---|---|---|
-| `int_order_items_agg` | 112.650 barang | 98.666 (1 per pesanan) | jumlah barang, jumlah penjual, jumlah harga, ongkir, dan total |
-| `int_order_payments_agg` | 103.886 pembayaran | 99.440 (1 per pesanan) | jumlah pembayaran, total bayar, cicilan terbanyak, dan cara bayar bernilai terbesar |
-| `int_order_reviews_latest` | 99.224 ulasan | 98.673 (1 per pesanan) | 547 pesanan punya ulasan ganda; dipakai yang terbaru (waktu dibuat, lalu waktu dijawab, lalu `review_id` supaya hasilnya selalu sama) |
-| `int_geolocation_zip` | 1.000.163 titik | 19.015 (1 per kode pos) | koordinat dirata-ratakan dari titik di dalam Brasil saja; kota dan negara bagian diambil yang paling sering muncul |
+| `int_order_items_agg` | 112.650 barang | 98.666 pesanan | dihitung jumlah barang, jumlah penjual, jumlah harga, ongkir, dan totalnya |
+| `int_order_payments_agg` | 103.886 pembayaran | 99.440 pesanan | dijumlahkan, lalu dipilih cara bayar yang nilainya terbesar |
+| `int_order_reviews_latest` | 99.224 ulasan | 98.673 pesanan | kalau ada beberapa ulasan, dipakai yang terbaru |
+| `int_geolocation_zip` | 1.000.163 titik | 19.015 kode pos | koordinat dirata-ratakan, hanya dari titik yang ada di Brasil |
 
-Dicek setelah dibangun: jumlah baris sesuai, total harga, ongkir, dan pembayaran sama persis dengan staging (jumlah barang 112.650, jumlah pembayaran 103.886, jumlah titik 1.000.163 juga sama), dan 5 kode pos yang semua titiknya di luar Brasil tetap ada barisnya dengan koordinat kosong. Pemeriksaan di intermediate: kunci tiap model unik (4 tes), yaitu pagar supaya angka tidak digandakan saat digabung.
+Beberapa catatan:
 
-## Mart: tabel akhir dan grain-nya
+- Ada 547 pesanan dengan lebih dari satu ulasan. Urutan pemilihan: waktu dibuat terbaru, lalu waktu dijawab terbaru, lalu `review_id`. Yang terakhir itu supaya hasilnya selalu sama kalau dijalankan lagi.
+- Ada 2.246 pesanan yang dibayar dengan lebih dari satu jenis cara bayar, jadi harus ada aturan untuk memilih satu.
+- Lima kode pos punya titik yang semuanya di luar Brasil. Barisnya tetap ada, koordinatnya dikosongkan. Kota dan negara bagian diambil yang paling sering muncul, karena satu kode pos bisa tertulis dengan beberapa ejaan kota.
+- Dicek setelah dibuat: jumlah baris sesuai dan total harga, ongkir, serta pembayaran sama persis dengan staging.
 
-Empat tabel di schema `marts` (materialized `table`), model bintang dengan dua tabel fakta.
+## Mart: Tabel Akhir
 
-| Model | Grain (satu baris =) | Baris | Alasan grain |
+Ada empat tabel di schema `marts` (berupa `table`). Skemanya bintang: dua tabel fakta (kejadian yang dihitung) dan dua tabel dimensi (keterangannya).
+
+| Model | Satu baris mewakili | Baris | Kenapa begitu |
 |---|---|--:|---|
-| `fct_orders` | satu pesanan | 99.441 | pesanan adalah kejadian yang dihitung (jumlah, status, lama kirim, ulasan) dan kuncinya `order_id` sudah unik |
-| `fct_order_items` | satu barang di dalam pesanan | 112.650 | kategori dan produk menempel pada barang, bukan pesanan; tanpa tabel ini penjualan per kategori tidak bisa dihitung |
-| `dim_customers` | satu `customer_id` | 99.441 | sama dengan kunci di `fct_orders`; orang aslinya ada di `customer_unique_id` (96.096) |
-| `dim_products` | satu produk | 32.951 | keterangan produk dan kategori Inggris untuk `fct_order_items` |
+| `fct_orders` | satu pesanan | 99.441 | pesanan adalah kejadian yang dihitung, dan kuncinya `order_id` sudah unik |
+| `fct_order_items` | satu barang di dalam pesanan | 112.650 | kategori menempel pada barang, bukan pesanan. Tanpa tabel ini, penjualan per kategori tidak bisa dihitung |
+| `dim_customers` | satu `customer_id` | 99.441 | sama dengan kunci di `fct_orders` |
+| `dim_products` | satu produk | 32.951 | keterangan produk dan nama kategori Inggris untuk `fct_order_items` |
 
 Aturan yang dipakai:
 
-- `fct_orders` dimulai dari pesanan lalu `left join` ke tiga ringkasan intermediate yang masing-masing sudah satu baris per pesanan, jadi angka tidak terhitung dobel. 775 pesanan tanpa barang, 1 tanpa pembayaran, dan 768 tanpa ulasan tetap ada barisnya; jumlah dan uang yang kosong menjadi 0, `review_score` dibiarkan kosong.
-- Semua status pesanan ikut (termasuk yang dibatalkan, 2.963). Menyaring hanya yang `delivered` dilakukan di query analisis, bukan di tabel.
-- `payment_total` dan `items_total` sengaja dipisah dan tidak dipaksa sama: selisihnya R$ 165.318 karena 775 pesanan punya pembayaran tanpa barang dan 249 pesanan selisih lebih dari R$ 1 (kemungkinan bunga cicilan atau voucher).
-- `dim_customers`: 279 pelanggan tidak mendapat koordinat (278 kode posnya tidak ada di data lokasi, 1 koordinatnya kosong).
-- `dim_products`: kategori Inggris kosong untuk 610 produk tanpa kategori dan 13 produk tanpa terjemahan.
-- Tidak ada tabel dimensi penjual; `seller_id` hanya menjadi kunci di `fct_order_items`.
+- `fct_orders` dimulai dari pesanan, lalu `left join` ke tiga tabel ringkasan di intermediate. Dengan begitu pesanan yang tidak punya barang (775), pembayaran (1), atau ulasan (768) tetap ada. Jumlah barang dan uang yang kosong jadi 0. Nilai bintang yang kosong dibiarkan kosong.
+- Semua status pesanan ikut, termasuk yang dibatalkan. Memilih "hanya yang sudah sampai" dilakukan di query analisis, bukan di tabel.
+- `payment_total` dan `items_total` sengaja dipisah dan tidak dipaksa sama. Selisih totalnya R$ 165.318, karena 775 pesanan punya pembayaran tanpa barang dan 249 pesanan selisihnya lebih dari R$ 1 (kemungkinan bunga cicilan atau voucher).
+- 279 pelanggan tidak punya koordinat (278 kode posnya tidak ada di data lokasi, 1 koordinatnya kosong).
+- Kategori Inggris kosong untuk 610 produk tanpa kategori dan 13 produk yang tidak punya terjemahan.
 
-Pemeriksaan di mart: kunci `fct_orders`, `dim_customers`, `dim_products` unik, kombinasi (`order_id`, `order_item_id`) di `fct_order_items` unik, hubungan fakta ke dimensi, dan 2 tes singular di folder `tests/`: jumlah baris `fct_orders` harus sama dengan `stg_orders`, dan jumlah harga, ongkir, serta banyaknya barang harus sama persis antara staging dan kedua tabel fakta.
+### Daftar Model
 
-Hasil verifikasi dengan query (pesanan `delivered`): penjualan per bulan dari `fct_orders` sama persis dengan hitungan langsung dari staging untuk semua bulan (misalnya 2018-08: 6.351 pesanan, R$ 838.576,64), dan total penjualan semua kategori dari `fct_order_items` (R$ 13.221.498,11) sama dengan staging. Lima kategori terlaku: health_beauty, watches_gifts, bed_bath_table, sports_leisure, computers_accessories. Dari 96.476 pesanan yang sudah sampai, 8,11% terlambat.
+| Lapisan | Nama model | Isinya |
+|---------|------------|--------|
+| Staging | `stg_orders`, `stg_order_items`, `stg_customers`, `stg_products`, `stg_order_payments`, `stg_order_reviews`, `stg_sellers`, `stg_geolocation`, `stg_product_category_translation` | tabel mentah yang sudah dirapikan |
+| Intermediate | `int_order_items_agg`, `int_order_payments_agg`, `int_order_reviews_latest`, `int_geolocation_zip` | ringkasan satu baris per pesanan atau kode pos |
+| Mart (dimension) | `dim_customers`, `dim_products` | keterangan pelanggan dan produk |
+| Mart (fact) | `fct_orders`, `fct_order_items` | pesanan dan barang di dalam pesanan |
 
-## Hasil menjalankan seluruh pipeline
+## Test dan Hasilnya
 
-Perintah: `docker compose run --rm dbt dbt build` (seed, model, dan tes dalam satu alur, sesuai urutan ketergantungan). Dijalankan dari awal pada 18 Desember 2026, 4 thread, ke database Neon.
+Total ada 20 tes. Semuanya lolos.
+
+| Lapisan | Jumlah | Yang diperiksa |
+|---------|-------:|----------------|
+| Source | 3 | `order_id` unik dan tidak kosong, setiap pesanan punya pelanggan |
+| Staging | 5 | status pesanan hanya salah satu dari 8 yang dikenal, pasangan (`order_id`, `order_item_id`) unik, `customer_id` unik dan tidak kosong, `product_id` unik |
+| Intermediate | 4 | kunci tiap model unik (`order_id` atau kode pos) |
+| Mart | 8 | kunci `fct_orders`, `dim_customers`, `dim_products` unik, pasangan (`order_id`, `order_item_id`) di `fct_order_items` unik, fakta mengacu ke dimensi yang ada, dan dua tes singular |
+
+Dua tes singular ada di folder `tests/`:
+
+1. `assert_fct_orders_has_one_row_per_order.sql`: jumlah baris `fct_orders` harus sama dengan `stg_orders`. Kalau ada join yang menggandakan baris, tes ini gagal. Contohnya, kalau pembayaran digabung langsung ke pesanan, barisnya jadi 103.887, bukan 99.441.
+2. `assert_order_money_matches_staging.sql`: jumlah harga, ongkir, dan banyaknya barang harus sama persis antara staging dan kedua tabel fakta. Kalau ada baris yang hilang atau terhitung dobel, tes ini gagal.
+
+Cara membaca hasil tes: tes dbt adalah query yang mencari baris yang melanggar aturan. Kalau tidak ada baris yang ketemu, tes lolos. Pada proyek ini semuanya lolos karena datanya sudah diperiksa dulu sebelum modelnya dibuat. Tes ini lebih berfungsi sebagai penjaga: kalau nanti data dimuat ulang atau modelnya diubah dan ada yang rusak, langsung ketahuan.
+
+Menjalankan tes saja:
+
+```bash
+docker compose run --rm dbt dbt test
+```
+
+## Hasil Menjalankan Pipeline
+
+Perintah: `docker compose run --rm dbt dbt build`, dijalankan dari awal pada 18 Desember 2026 dengan 4 thread ke database Neon.
 
 | Hasil | Jumlah |
 |---|--:|
 | Seed dimuat ke `raw` | 9 |
 | Model view (staging dan intermediate) | 13 |
 | Model tabel (mart) | 4 |
-| Tes (generic dan singular) | 20 |
-| **Total langkah: lolos / peringatan / error / dilewati** | **46 / 0 / 0 / 0** |
+| Tes | 20 |
+| Langkah lolos / peringatan / error / dilewati | 46 / 0 / 0 / 0 |
 | Waktu total | 8 menit 41 detik |
 
-Waktu per seed (baris dimuat): `geolocation` 505,7 detik (1.000.163), `order_items` 176,9 detik (112.650), `orders` 168,6 detik (99.441), `order_reviews` 158,1 detik (99.224), `order_payments` 124,3 detik (103.886), `customers` 97,4 detik (99.441), `products` 68,0 detik (32.951), `sellers` 5,3 detik (3.095), `product_category_name_translation` 5,0 detik (71). Model dan tes sesudah seed selesai dalam hitungan detik (tiap view atau tabel 1 sampai 2 detik, tiap tes kurang dari 2 detik).
+Waktu memuat tiap seed: `geolocation` 505,7 detik, `order_items` 176,9 detik, `orders` 168,6 detik, `order_reviews` 158,1 detik, `order_payments` 124,3 detik, `customers` 97,4 detik, `products` 68,0 detik, `sellers` 5,3 detik, dan `product_category_name_translation` 5,0 detik. Sesudah seed selesai, model dan tes hanya butuh beberapa detik.
 
-Setelah seed ulang, jumlah baris di `raw` sama persis dengan sebelumnya (99.441 pesanan, 112.650 barang, 1.000.163 titik lokasi, dst.), dan total `payment_total` di `fct_orders` tetap R$ 16.008.872,12.
+Setelah dimuat ulang, jumlah baris di `raw` sama persis dengan sebelumnya, dan total `payment_total` di `fct_orders` tetap R$ 16.008.872,12.
 
-Catatan: hampir seluruh waktu habis di `dbt seed`, terutama `geolocation` (satu juta baris dikirim lewat internet ke Neon). Ini alasan di bagian keterbatasan bahwa tabel besar sebaiknya dimuat dengan `COPY`, bukan `dbt seed`.
+## Memeriksa Hasilnya dengan Query
 
-## Daftar Model
+Hasil mart dicek dengan dua query, lalu dicocokkan dengan hitungan langsung dari staging. Angkanya sama.
 
-Model adalah satu file SQL yang menghasilkan satu tabel atau view.
+Penjualan per bulan (pesanan yang sudah `delivered`):
 
-| Lapisan | Nama model | Isinya |
-|---------|------------|--------|
-| Staging | `stg_orders`, `stg_order_items`, `stg_customers`, `stg_products`, `stg_order_payments`, `stg_order_reviews`, `stg_sellers`, `stg_geolocation`, `stg_product_category_translation` | tabel mentah yang sudah dirapikan, 1 model per tabel |
-| Intermediate | `int_order_items_agg`, `int_order_payments_agg`, `int_order_reviews_latest`, `int_geolocation_zip` | ringkasan ke satu baris per pesanan atau kode pos |
-| Mart (dimension) | `dim_customers`, `dim_products` | keterangan pelanggan dan produk |
-| Mart (fact) | `fct_orders`, `fct_order_items` | kejadian yang dihitung: pesanan dan barang di pesanan |
-
-## Ringkasan Pendekatan
-
-Alurnya seperti memasak: bahan mentah dibersihkan, diracik, lalu disajikan.
-
-```
-CSV  →  Raw  →  Staging  →  Intermediate  →  Mart
+```sql
+select purchase_month, count(*) as pesanan, round(sum(items_price), 2) as penjualan
+from marts.fct_orders
+where order_status = 'delivered'
+group by purchase_month
+order by purchase_month;
 ```
 
-1. **Raw**: data asli dimuat ke database apa adanya. Sembilan file CSV dimuat langsung ke database di Neon dengan `dbt seed` ke schema `raw`. Jumlah baris setiap tabel dicocokkan dengan file CSV, dan hasilnya sama. Kode pos dibaca sebagai teks supaya angka 0 di depan tidak hilang.
-2. **Staging**: data dirapikan, misalnya nama kolom dan format tanggal.
-3. **Intermediate**: data diringkas atau digabung sebelum menjadi tabel akhir.
-4. **Mart**: tabel akhir siap analisis. *Fact* berisi kejadian yang bisa dihitung, *dimension* berisi keterangannya.
-5. **Test**: pemeriksaan otomatis bahwa datanya benar.
-6. **Menjalankan**: seluruh pipeline dijalankan dari awal sampai akhir.
+Tiga bulan terbaik: 2017-11 (7.289 pesanan, R$ 987.765,37), 2018-05 (6.749 pesanan, R$ 977.544,69), dan 2018-04 (6.798 pesanan, R$ 973.534,09).
+
+Penjualan per kategori produk:
+
+```sql
+select coalesce(p.category_name_english, p.category_name, 'tanpa kategori') as kategori,
+       count(*) as barang,
+       round(sum(f.price), 2) as penjualan
+from marts.fct_order_items f
+join marts.dim_products p using (product_id)
+where f.order_status = 'delivered'
+group by 1
+order by penjualan desc
+limit 5;
+```
+
+| Kategori | Barang | Penjualan (R$) |
+|---|--:|--:|
+| health_beauty | 9.465 | 1.233.131,72 |
+| watches_gifts | 5.859 | 1.166.176,98 |
+| bed_bath_table | 10.953 | 1.023.434,76 |
+| sports_leisure | 8.431 | 954.852,55 |
+| computers_accessories | 7.644 | 888.724,61 |
+
+Total penjualan semua kategori (R$ 13.221.498,11) sama dengan hitungan dari staging. Beberapa angka lain dari `fct_orders`: dari 96.476 pesanan yang sudah sampai, 8,11% terlambat dari perkiraan. Rata-rata lama kirim 12,5 hari, dan rata-rata bintang ulasan 4,09.
+
+## Dokumentasi dan Lineage
+
+Semua model dan kolom punya deskripsi di file YAML (`_olist__sources.yml`, `_olist__models.yml`, `_intermediate__models.yml`, `_marts__models.yml`). Dokumentasinya dibuat dengan `dbt docs generate` lalu ditampilkan dengan `dbt docs serve`, dan gambar alur datanya ada di bagian atas README.
+
+Satu hal yang kelihatan di gambar: sembilan kotak biru paling atas adalah seed, dan kotak hijau di bawahnya adalah source. Keduanya menunjuk ke tabel yang sama di database, tetapi dbt tidak tahu itu, jadi di gambar keduanya tidak tersambung.
+
+## Praktik yang Dipakai
+
+- Struktur folder dipisah per lapisan (`staging`, `intermediate`, `marts`), dan tiap lapisan punya satu file YAML untuk deskripsi dan tes.
+- Nama model mengikuti awalan: `stg_`, `int_`, `dim_`, `fct_`. Dari namanya sudah kelihatan modelnya ada di lapisan mana.
+- Satu file untuk satu model, satu tujuan untuk setiap lapisan. Staging hanya merapikan, intermediate hanya meringkas, mart hanya menyajikan.
+- Semua keterkaitan antar model memakai `source()` dan `ref()`. Tidak ada nama tabel yang ditulis langsung, jadi dbt bisa mengurutkan sendiri dan menggambar lineage.
+- Materialization disesuaikan: staging dan intermediate berupa view (ringan dan selalu terbaru), mart berupa table (cepat dibaca untuk analisis).
+- Tes dan dokumentasi ditulis bersamaan dengan modelnya, bukan di akhir.
+- Setiap model diperiksa dengan membandingkan jumlah baris dan total uang dengan lapisan sebelumnya.
+- Alamat dan password database tidak ditulis di kode. Semuanya dibaca dari `.env` yang tidak ikut di-commit.
+- Dijalankan di Docker, jadi lingkungannya sama di komputer mana pun.
+- Perubahan di-commit per lapisan, supaya gampang ditelusuri.
+
+## Keterbatasan dan Rencana Pengembangan
+
+Keterbatasan yang ada sekarang:
+
+- Data mentah dimuat dengan `dbt seed`. Cara ini sederhana, tetapi lambat untuk file besar (`geolocation` butuh sekitar 8,5 menit) dan CSV-nya ikut tersimpan di git. Untuk data yang lebih besar, `COPY` atau skrip Python lebih tepat.
+- Seed dan source belum tersambung di lineage graph (lihat penjelasan di atas).
+- Tes baru dijalankan pada data yang bersih. Belum diuji dengan data yang sengaja dirusak untuk memastikan tesnya benar-benar bisa gagal. Yang sudah dicek hanya hitungannya: kalau satu join menggandakan baris, jumlah barisnya memang berbeda.
+- Belum ada tabel dimensi penjual (`seller_id` hanya jadi kunci di `fct_order_items`) dan belum ada dimensi tanggal.
+- Hanya ada satu lingkungan (`dev`), dan aturan nama schema membuat nama schema selalu persis seperti yang ditulis. Kalau nanti ada lingkungan produksi di database yang sama, namanya bisa bertabrakan.
+- Semua model dibuat ulang setiap kali dijalankan. Belum ada model incremental, jadi kalau datanya bertambah banyak akan makin lama.
+- Pemisahan titik di dalam Brasil memakai batas kasar (lintang −34 sampai 6, bujur −74 sampai −34), bukan batas wilayah yang tepat.
+- Nilai uang tetap dalam real Brasil (BRL), tidak dikonversi.
+- Tidak ada penjadwalan. Pipeline dijalankan manual.
+
+Rencana pengembangan:
+
+- Memuat tabel besar dengan `COPY`, dan menyisakan `dbt seed` hanya untuk tabel kecil seperti terjemahan kategori.
+- Menambah `dim_sellers` dan `dim_date`.
+- Menjadikan `fct_order_items` model incremental kalau datanya terus bertambah.
+- Menambah tes yang lebih ketat (misalnya rentang nilai dan kesegaran data) dan mengujinya dengan data rusak.
+- Menjalankan `dbt build` otomatis dengan CI setiap ada perubahan, dan menjadwalkannya, misalnya dengan Airflow atau cron.
+- Menambah dashboard di atas tabel mart.
