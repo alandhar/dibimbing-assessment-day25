@@ -37,7 +37,7 @@ models:
       - name: delivery_days
         description: "Lama dari pesanan dibuat sampai sampai, dalam hari. Kosong kalau belum sampai."
       - name: is_delivered_late
-        description: "True kalau sampai setelah perkiraan. Kosong kalau belum sampai."
+        description: "True kalau sampai sesudah hari perkiraan (dibandingkan per tanggal). Kosong kalau belum sampai."
       - name: item_count
         description: "Jumlah barang. 0 untuk 775 pesanan tanpa barang."
       - name: seller_count

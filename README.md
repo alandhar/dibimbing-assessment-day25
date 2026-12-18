@@ -283,7 +283,7 @@ limit 5;
 | sports_leisure | 8.431 | 954.852,55 |
 | computers_accessories | 7.644 | 888.724,61 |
 
-Total penjualan semua kategori (R$ 13.221.498,11) sama dengan hitungan dari staging. Beberapa angka lain dari `fct_orders`: dari 96.476 pesanan yang sudah sampai, 8,11% terlambat dari perkiraan. Rata-rata lama kirim 12,5 hari, dan rata-rata bintang ulasan 4,09.
+Total penjualan semua kategori (R$ 13.221.498,11) sama dengan hitungan dari staging. Beberapa angka lain dari `fct_orders`: dari 96.476 pesanan yang sudah sampai, 6,77% terlambat (sampai sesudah hari perkiraan). Rata-rata lama kirim 12,5 hari, dan rata-rata bintang ulasan 4,09.
 
 ## Dokumentasi dan Lineage
 

@@ -18,8 +18,9 @@ select
 
     -- lama kirim dalam hari; kosong kalau belum sampai
     (o.delivered_to_customer_at::date - o.purchased_at::date)   as delivery_days,
-    -- True kalau sampai setelah perkiraan; kosong kalau belum sampai
-    (o.delivered_to_customer_at > o.estimated_delivery_at)      as is_delivered_late,
+    -- True kalau sampai SESUDAH hari perkiraan; kosong kalau belum sampai. Dibandingkan per tanggal, karena
+    -- perkiraan tersimpan jam 00:00: tanpa ini, yang sampai tepat di hari perkiraan ikut dihitung telat.
+    (o.delivered_to_customer_at::date > o.estimated_delivery_at::date)   as is_delivered_late,
 
     coalesce(i.item_count, 0)                          as item_count,
     coalesce(i.seller_count, 0)                        as seller_count,
