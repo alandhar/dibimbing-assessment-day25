@@ -71,13 +71,30 @@ Hal yang ditemukan di data mentah dan dicatat di deskripsi source:
 - `products`: 610 tanpa kategori, 13 kategori tanpa terjemahan, dan kolom `product_name_lenght`, `product_description_lenght` salah eja dari sumbernya.
 - `price` dan `payment_value` bertipe `double`, diubah ke `numeric` di staging. Kolom tanggal sudah bertipe `timestamp`.
 
+## Staging: keputusan pembersihan
+
+Sembilan model staging (view di schema `staging`), satu per tabel sumber. Jumlah barisnya sama dengan tabel mentah (sudah dicocokkan satu per satu). Staging hanya merapikan, tidak menggabungkan, tidak menghitung, dan tidak membuang baris.
+
+| Keputusan | Alasan |
+|---|---|
+| Nama kolom diseragamkan (`order_purchase_timestamp` → `purchased_at`, `geolocation_lat` → `latitude`, ejaan `lenght` → `length`) | nama pendek, konsisten, dan tanggal selalu berakhiran `_at` |
+| `price`, `freight_value`, `payment_value` dari `double` ke `numeric(12,2)` | uang tidak boleh bertipe desimal mengambang. Dicek: jumlah totalnya sama persis dengan raw dan tidak ada nilai dengan lebih dari 2 desimal |
+| Kota dan nama kategori huruf kecil, negara bagian huruf besar, spasi pinggir dibuang | supaya penulisan yang sama dianggap sama. Hasil cek: hanya 1 baris di `geolocation` yang berubah, sisanya sudah rapi |
+| Judul dan isi ulasan yang kosong dijadikan `NULL` | satu cara untuk "tidak ada isi" |
+| Tanggal yang kosong dibiarkan `NULL` | pesanan yang belum dikirim memang belum punya tanggal sampai; tidak diisi tebakan |
+| Tipe tanggal tidak diubah | `dbt seed` sudah membacanya sebagai `timestamp` |
+| Baris aneh dibiarkan dan dicatat di deskripsi kolom | 9 pembayaran bernilai 0, 3 cara bayar `not_defined`, 4 produk berat 0, 8 pesanan `delivered` tanpa tanggal sampai, 42 titik lokasi di luar Brasil. Staging tidak menghapus data; keputusan memakainya ada di lapisan berikutnya |
+| Ulasan ganda dan titik lokasi banyak per kode pos dibiarkan | dirapikan di intermediate, bukan di staging |
+
+Pemeriksaan di staging: `order_status` hanya berisi 8 nilai yang dikenal, kunci gabungan (`order_id`, `order_item_id`) unik, serta `customer_id` dan `product_id` unik.
+
 ## Daftar Model
 
 Model adalah satu file SQL yang menghasilkan satu tabel atau view.
 
 | Lapisan | Nama model | Isinya |
 |---------|------------|--------|
-| Staging | | |
+| Staging | `stg_orders`, `stg_order_items`, `stg_customers`, `stg_products`, `stg_order_payments`, `stg_order_reviews`, `stg_sellers`, `stg_geolocation`, `stg_product_category_translation` | tabel mentah yang sudah dirapikan, 1 model per tabel |
 | Intermediate | | |
 | Mart (dimension) | | |
 | Mart (fact) | | |

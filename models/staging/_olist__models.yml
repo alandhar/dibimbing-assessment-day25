@@ -1,0 +1,155 @@
+version: 2
+
+# Model staging: satu model per tabel sumber, jumlah baris sama dengan tabel mentah.
+# Isinya hanya merapikan: ganti nama kolom, ubah tipe data, seragamkan teks. Berupa view di schema staging.
+models:
+
+  - name: stg_orders
+    description: "Pesanan. Satu baris = satu pesanan. Tanggal yang kosong (belum dikirim, dll.) dibiarkan NULL."
+    columns:
+      - name: order_id
+        description: "Kunci pesanan."
+      - name: customer_id
+        description: "Pelanggan pada pesanan ini."
+      - name: order_status
+        description: "Status pesanan, huruf kecil."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [created, approved, invoiced, processing, shipped, delivered, unavailable, canceled]
+      - name: purchased_at
+        description: "Waktu pesanan dibuat."
+      - name: approved_at
+        description: "Waktu pembayaran disetujui. Kosong pada 160 pesanan."
+      - name: delivered_to_carrier_at
+        description: "Waktu diserahkan ke jasa kirim. Kosong pada 1.783 pesanan."
+      - name: delivered_to_customer_at
+        description: "Waktu sampai ke pelanggan. Kosong pada 2.965 pesanan (8 di antaranya berstatus delivered)."
+      - name: estimated_delivery_at
+        description: "Perkiraan waktu sampai yang dijanjikan."
+
+  - name: stg_order_items
+    description: "Barang di dalam pesanan. Satu baris = satu barang. Pesanan bisa punya banyak baris."
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [order_id, order_item_id]
+    columns:
+      - name: order_id
+        description: "Pesanan yang memuat barang ini."
+      - name: order_item_id
+        description: "Nomor urut barang di dalam pesanan (1, 2, 3, ...)."
+      - name: product_id
+        description: "Produk yang dibeli."
+      - name: seller_id
+        description: "Penjual barang ini."
+      - name: shipping_limit_at
+        description: "Batas waktu penjual menyerahkan barang ke jasa kirim."
+      - name: price
+        description: "Harga barang (BRL), numeric dengan 2 desimal."
+      - name: freight_value
+        description: "Ongkos kirim barang (BRL), numeric dengan 2 desimal."
+
+  - name: stg_customers
+    description: "Pelanggan. Satu baris = satu customer_id. Orang yang sama bisa punya beberapa customer_id."
+    columns:
+      - name: customer_id
+        description: "Kunci pelanggan; berganti tiap pesanan."
+        data_tests: [unique, not_null]
+      - name: customer_unique_id
+        description: "Orang aslinya (96.096 orang untuk 99.441 customer_id)."
+      - name: zip_code_prefix
+        description: "5 digit kode pos (teks, supaya angka 0 di depan tidak hilang)."
+      - name: city
+        description: "Kota, huruf kecil."
+      - name: state
+        description: "Negara bagian, 2 huruf besar."
+
+  - name: stg_products
+    description: "Produk. Satu baris = satu produk. 610 produk tidak punya kategori, nama, deskripsi, dan jumlah foto."
+    columns:
+      - name: product_id
+        description: "Kunci produk."
+        data_tests: [unique]
+      - name: category_name
+        description: "Kategori dalam bahasa Portugis, huruf kecil. NULL pada 610 produk."
+      - name: name_length
+        description: "Panjang nama produk dalam karakter (ejaan 'lenght' dari sumber sudah diperbaiki)."
+      - name: description_length
+        description: "Panjang deskripsi produk dalam karakter (ejaan 'lenght' dari sumber sudah diperbaiki)."
+      - name: photos_qty
+        description: "Jumlah foto produk."
+      - name: weight_g
+        description: "Berat dalam gram. NULL pada 2 produk, 0 pada 4 produk."
+      - name: length_cm
+        description: "Panjang kemasan dalam cm."
+      - name: height_cm
+        description: "Tinggi kemasan dalam cm."
+      - name: width_cm
+        description: "Lebar kemasan dalam cm."
+
+  - name: stg_order_payments
+    description: "Pembayaran. Satu baris = satu pembayaran. Satu pesanan bisa dibayar dengan beberapa cara."
+    columns:
+      - name: order_id
+        description: "Pesanan yang dibayar."
+      - name: payment_sequential
+        description: "Nomor urut pembayaran di dalam pesanan."
+      - name: payment_type
+        description: "Cara bayar: credit_card, boleto, voucher, debit_card, atau not_defined (3 baris)."
+      - name: payment_installments
+        description: "Jumlah cicilan."
+      - name: payment_value
+        description: "Nilai pembayaran (BRL), numeric dengan 2 desimal. 9 baris bernilai 0."
+
+  - name: stg_order_reviews
+    description: "Ulasan pembeli. Satu baris = satu ulasan. review_id dan order_id tidak unik (ada ulasan ganda per pesanan)."
+    columns:
+      - name: review_id
+        description: "Kode ulasan. Tidak unik."
+      - name: order_id
+        description: "Pesanan yang diulas. Satu pesanan bisa punya lebih dari satu ulasan."
+      - name: review_score
+        description: "Bintang 1 sampai 5."
+      - name: comment_title
+        description: "Judul ulasan. NULL kalau kosong."
+      - name: comment_message
+        description: "Isi ulasan. NULL kalau kosong."
+      - name: review_created_at
+        description: "Waktu survei ulasan dikirim."
+      - name: review_answered_at
+        description: "Waktu ulasan dijawab pembeli."
+
+  - name: stg_sellers
+    description: "Penjual. Satu baris = satu penjual."
+    columns:
+      - name: seller_id
+        description: "Kunci penjual."
+      - name: zip_code_prefix
+        description: "5 digit kode pos (teks)."
+      - name: city
+        description: "Kota, huruf kecil."
+      - name: state
+        description: "Negara bagian, 2 huruf besar."
+
+  - name: stg_geolocation
+    description: "Titik koordinat per kode pos. Satu baris = satu titik; satu kode pos punya banyak titik (belum dirata-ratakan)."
+    columns:
+      - name: zip_code_prefix
+        description: "5 digit kode pos (teks)."
+      - name: latitude
+        description: "Garis lintang."
+      - name: longitude
+        description: "Garis bujur."
+      - name: city
+        description: "Kota, huruf kecil."
+      - name: state
+        description: "Negara bagian, 2 huruf besar."
+
+  - name: stg_product_category_translation
+    description: "Terjemahan nama kategori Portugis ke Inggris. 13 kategori produk tidak ada di tabel ini."
+    columns:
+      - name: category_name
+        description: "Nama kategori dalam bahasa Portugis."
+      - name: category_name_english
+        description: "Nama kategori dalam bahasa Inggris."
