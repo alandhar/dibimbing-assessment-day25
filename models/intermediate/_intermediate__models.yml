@@ -1,0 +1,71 @@
+version: 2
+
+# Model intermediate: meringkas tabel "banyak baris" menjadi satu baris per kunci, supaya
+# bisa digabung ke mart tanpa menggandakan angka. Berupa view di schema intermediate.
+models:
+
+  - name: int_order_items_agg
+    description: "Ringkasan barang. Satu baris = satu pesanan yang punya barang (98.666 dari 99.441 pesanan)."
+    columns:
+      - name: order_id
+        description: "Kunci pesanan."
+        data_tests: [unique]
+      - name: item_count
+        description: "Jumlah barang di pesanan."
+      - name: seller_count
+        description: "Jumlah penjual berbeda di pesanan."
+      - name: items_price
+        description: "Jumlah harga barang (BRL), tanpa ongkos kirim."
+      - name: freight_total
+        description: "Jumlah ongkos kirim (BRL)."
+      - name: items_total
+        description: "Harga barang ditambah ongkos kirim (BRL)."
+
+  - name: int_order_payments_agg
+    description: "Ringkasan pembayaran. Satu baris = satu pesanan yang punya pembayaran (99.440 dari 99.441)."
+    columns:
+      - name: order_id
+        description: "Kunci pesanan."
+        data_tests: [unique]
+      - name: payment_count
+        description: "Jumlah pembayaran di pesanan."
+      - name: payment_total
+        description: "Jumlah semua pembayaran (BRL)."
+      - name: max_installments
+        description: "Jumlah cicilan terbanyak di antara pembayaran pesanan."
+      - name: main_payment_type
+        description: "Cara bayar dengan nilai terbesar."
+
+  - name: int_order_reviews_latest
+    description: "Satu ulasan terbaru per pesanan (98.673 pesanan punya ulasan)."
+    columns:
+      - name: order_id
+        description: "Kunci pesanan."
+        data_tests: [unique]
+      - name: review_id
+        description: "Kode ulasan yang dipilih."
+      - name: review_score
+        description: "Bintang 1 sampai 5."
+      - name: review_created_at
+        description: "Waktu survei ulasan dikirim."
+      - name: review_answered_at
+        description: "Waktu ulasan dijawab."
+      - name: has_comment_message
+        description: "True kalau ulasan punya isi tulisan."
+
+  - name: int_geolocation_zip
+    description: "Lokasi per kode pos. Satu baris = satu kode pos (19.015)."
+    columns:
+      - name: zip_code_prefix
+        description: "Kunci kode pos (teks, 5 digit)."
+        data_tests: [unique]
+      - name: point_count
+        description: "Jumlah titik koordinat untuk kode pos ini di data mentah."
+      - name: latitude
+        description: "Rata-rata garis lintang titik di dalam Brasil. NULL pada 5 kode pos."
+      - name: longitude
+        description: "Rata-rata garis bujur titik di dalam Brasil. NULL pada 5 kode pos."
+      - name: city
+        description: "Kota yang paling sering muncul."
+      - name: state
+        description: "Negara bagian yang paling sering muncul."

@@ -88,6 +88,19 @@ Sembilan model staging (view di schema `staging`), satu per tabel sumber. Jumlah
 
 Pemeriksaan di staging: `order_status` hanya berisi 8 nilai yang dikenal, kunci gabungan (`order_id`, `order_item_id`) unik, serta `customer_id` dan `product_id` unik.
 
+## Intermediate: meringkas ke satu baris per kunci
+
+Empat model (view di schema `intermediate`). Di sinilah jumlah baris berubah, dan sengaja: tabel yang punya banyak baris per pesanan diringkas dulu, supaya bisa digabung ke mart tanpa menggandakan angka. Kalau `orders`, `order_items`, dan `order_payments` digabung langsung, hasilnya 117.601 baris (bukan 99.441) dan total pembayaran naik dari R$ 16.008.872 menjadi R$ 20.308.135 (+27%).
+
+| Model | Dari | Menjadi | Aturan |
+|---|---|---|---|
+| `int_order_items_agg` | 112.650 barang | 98.666 (1 per pesanan) | jumlah barang, jumlah penjual, jumlah harga, ongkir, dan total |
+| `int_order_payments_agg` | 103.886 pembayaran | 99.440 (1 per pesanan) | jumlah pembayaran, total bayar, cicilan terbanyak, dan cara bayar bernilai terbesar |
+| `int_order_reviews_latest` | 99.224 ulasan | 98.673 (1 per pesanan) | 547 pesanan punya ulasan ganda; dipakai yang terbaru (waktu dibuat, lalu waktu dijawab, lalu `review_id` supaya hasilnya selalu sama) |
+| `int_geolocation_zip` | 1.000.163 titik | 19.015 (1 per kode pos) | koordinat dirata-ratakan dari titik di dalam Brasil saja; kota dan negara bagian diambil yang paling sering muncul |
+
+Dicek setelah dibangun: jumlah baris sesuai, total harga, ongkir, dan pembayaran sama persis dengan staging (jumlah barang 112.650, jumlah pembayaran 103.886, jumlah titik 1.000.163 juga sama), dan 5 kode pos yang semua titiknya di luar Brasil tetap ada barisnya dengan koordinat kosong. Pemeriksaan di intermediate: kunci tiap model unik (4 tes), yaitu pagar supaya angka tidak digandakan saat digabung.
+
 ## Daftar Model
 
 Model adalah satu file SQL yang menghasilkan satu tabel atau view.
@@ -95,7 +108,7 @@ Model adalah satu file SQL yang menghasilkan satu tabel atau view.
 | Lapisan | Nama model | Isinya |
 |---------|------------|--------|
 | Staging | `stg_orders`, `stg_order_items`, `stg_customers`, `stg_products`, `stg_order_payments`, `stg_order_reviews`, `stg_sellers`, `stg_geolocation`, `stg_product_category_translation` | tabel mentah yang sudah dirapikan, 1 model per tabel |
-| Intermediate | | |
+| Intermediate | `int_order_items_agg`, `int_order_payments_agg`, `int_order_reviews_latest`, `int_geolocation_zip` | ringkasan ke satu baris per pesanan atau kode pos |
 | Mart (dimension) | | |
 | Mart (fact) | | |
 
