@@ -57,6 +57,20 @@ Sembilan file CSV. Nomor 1–5 adalah tabel minimal yang diminta assignment. Sem
 | 8 | `geolocation` | Titik lokasi untuk setiap kode pos | 1.000.163 |
 | 9 | `product_category_name_translation` | Nama kategori dalam bahasa Inggris | 71 |
 
+## Source
+
+File `models/staging/_olist__sources.yml` mendeklarasikan sembilan tabel di schema `raw` sebagai source `olist`. Source tidak membuat atau mengubah data: ia memberi nama yang bersih (misalnya `orders` untuk tabel `olist_orders_dataset`) dan memeriksa tabel mentah sebelum diolah. Model staging membacanya dengan `{{ source('olist', 'orders') }}`.
+
+Ada 31 pemeriksaan di source, semuanya lolos: kunci unik dan tidak kosong, hubungan antar tabel (misalnya setiap barang punya pesanan, produk, dan penjual), dan nilai yang diperbolehkan untuk status pesanan, cara bayar, dan bintang ulasan. Jalankan dengan `docker compose run --rm dbt dbt test --select "source:olist"`. Paket `dbt_utils` (lihat `packages.yml`) dipasang dengan `dbt deps` untuk memeriksa kunci gabungan dua kolom.
+
+Hal yang ditemukan di data mentah dan dicatat di deskripsi source:
+
+- `order_reviews`: `review_id` dan `order_id` tidak unik (99.224 baris untuk 98.673 pesanan), jadi sengaja tidak dites unik. Dirapikan di intermediate.
+- `geolocation`: 1.000.163 titik untuk 19.015 kode pos, harus dirata-ratakan.
+- `customers`: 99.441 `customer_id` tetapi hanya 96.096 `customer_unique_id`.
+- `products`: 610 tanpa kategori, 13 kategori tanpa terjemahan, dan kolom `product_name_lenght`, `product_description_lenght` salah eja dari sumbernya.
+- `price` dan `payment_value` bertipe `double`, diubah ke `numeric` di staging. Kolom tanggal sudah bertipe `timestamp`.
+
 ## Daftar Model
 
 Model adalah satu file SQL yang menghasilkan satu tabel atau view.
@@ -76,7 +90,7 @@ Alurnya seperti memasak: bahan mentah dibersihkan, diracik, lalu disajikan.
 CSV  →  Raw  →  Staging  →  Intermediate  →  Mart
 ```
 
-1. **Raw**: data asli dimuat ke database apa adanya. Sembilan file CSV dimuat dengan `dbt seed` ke schema `raw`, lalu disalin ke database di Neon. Jumlah baris setiap tabel dicocokkan, dan hasilnya sama. Kode pos dibaca sebagai teks supaya angka 0 di depan tidak hilang.
+1. **Raw**: data asli dimuat ke database apa adanya. Sembilan file CSV dimuat langsung ke database di Neon dengan `dbt seed` ke schema `raw`. Jumlah baris setiap tabel dicocokkan dengan file CSV, dan hasilnya sama. Kode pos dibaca sebagai teks supaya angka 0 di depan tidak hilang.
 2. **Staging**: data dirapikan, misalnya nama kolom dan format tanggal.
 3. **Intermediate**: data diringkas atau digabung sebelum menjadi tabel akhir.
 4. **Mart**: tabel akhir siap analisis. *Fact* berisi kejadian yang bisa dihitung, *dimension* berisi keterangannya.
