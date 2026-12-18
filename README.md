@@ -101,6 +101,30 @@ Empat model (view di schema `intermediate`). Di sinilah jumlah baris berubah, da
 
 Dicek setelah dibangun: jumlah baris sesuai, total harga, ongkir, dan pembayaran sama persis dengan staging (jumlah barang 112.650, jumlah pembayaran 103.886, jumlah titik 1.000.163 juga sama), dan 5 kode pos yang semua titiknya di luar Brasil tetap ada barisnya dengan koordinat kosong. Pemeriksaan di intermediate: kunci tiap model unik (4 tes), yaitu pagar supaya angka tidak digandakan saat digabung.
 
+## Mart: tabel akhir dan grain-nya
+
+Empat tabel di schema `marts` (materialized `table`), model bintang dengan dua tabel fakta.
+
+| Model | Grain (satu baris =) | Baris | Alasan grain |
+|---|---|--:|---|
+| `fct_orders` | satu pesanan | 99.441 | pesanan adalah kejadian yang dihitung (jumlah, status, lama kirim, ulasan) dan kuncinya `order_id` sudah unik |
+| `fct_order_items` | satu barang di dalam pesanan | 112.650 | kategori dan produk menempel pada barang, bukan pesanan; tanpa tabel ini penjualan per kategori tidak bisa dihitung |
+| `dim_customers` | satu `customer_id` | 99.441 | sama dengan kunci di `fct_orders`; orang aslinya ada di `customer_unique_id` (96.096) |
+| `dim_products` | satu produk | 32.951 | keterangan produk dan kategori Inggris untuk `fct_order_items` |
+
+Aturan yang dipakai:
+
+- `fct_orders` dimulai dari pesanan lalu `left join` ke tiga ringkasan intermediate yang masing-masing sudah satu baris per pesanan, jadi angka tidak terhitung dobel. 775 pesanan tanpa barang, 1 tanpa pembayaran, dan 768 tanpa ulasan tetap ada barisnya; jumlah dan uang yang kosong menjadi 0, `review_score` dibiarkan kosong.
+- Semua status pesanan ikut (termasuk yang dibatalkan, 2.963). Menyaring hanya yang `delivered` dilakukan di query analisis, bukan di tabel.
+- `payment_total` dan `items_total` sengaja dipisah dan tidak dipaksa sama: selisihnya R$ 165.318 karena 775 pesanan punya pembayaran tanpa barang dan 249 pesanan selisih lebih dari R$ 1 (kemungkinan bunga cicilan atau voucher).
+- `dim_customers`: 279 pelanggan tidak mendapat koordinat (278 kode posnya tidak ada di data lokasi, 1 koordinatnya kosong).
+- `dim_products`: kategori Inggris kosong untuk 610 produk tanpa kategori dan 13 produk tanpa terjemahan.
+- Tidak ada tabel dimensi penjual; `seller_id` hanya menjadi kunci di `fct_order_items`.
+
+Pemeriksaan di mart: kunci `fct_orders`, `dim_customers`, `dim_products` unik, kombinasi (`order_id`, `order_item_id`) di `fct_order_items` unik, hubungan fakta ke dimensi, dan 2 tes singular di folder `tests/`: jumlah baris `fct_orders` harus sama dengan `stg_orders`, dan jumlah harga, ongkir, serta banyaknya barang harus sama persis antara staging dan kedua tabel fakta.
+
+Hasil verifikasi dengan query (pesanan `delivered`): penjualan per bulan dari `fct_orders` sama persis dengan hitungan langsung dari staging untuk semua bulan (misalnya 2018-08: 6.351 pesanan, R$ 838.576,64), dan total penjualan semua kategori dari `fct_order_items` (R$ 13.221.498,11) sama dengan staging. Lima kategori terlaku: health_beauty, watches_gifts, bed_bath_table, sports_leisure, computers_accessories. Dari 96.476 pesanan yang sudah sampai, 8,11% terlambat.
+
 ## Daftar Model
 
 Model adalah satu file SQL yang menghasilkan satu tabel atau view.
@@ -109,8 +133,8 @@ Model adalah satu file SQL yang menghasilkan satu tabel atau view.
 |---------|------------|--------|
 | Staging | `stg_orders`, `stg_order_items`, `stg_customers`, `stg_products`, `stg_order_payments`, `stg_order_reviews`, `stg_sellers`, `stg_geolocation`, `stg_product_category_translation` | tabel mentah yang sudah dirapikan, 1 model per tabel |
 | Intermediate | `int_order_items_agg`, `int_order_payments_agg`, `int_order_reviews_latest`, `int_geolocation_zip` | ringkasan ke satu baris per pesanan atau kode pos |
-| Mart (dimension) | | |
-| Mart (fact) | | |
+| Mart (dimension) | `dim_customers`, `dim_products` | keterangan pelanggan dan produk |
+| Mart (fact) | `fct_orders`, `fct_order_items` | kejadian yang dihitung: pesanan dan barang di pesanan |
 
 ## Ringkasan Pendekatan
 

@@ -1,0 +1,139 @@
+version: 2
+
+# Mart = tabel akhir siap analisis (table di schema marts).
+# fct_* berisi kejadian yang bisa dihitung, dim_* berisi keterangannya.
+models:
+
+  - name: fct_orders
+    description: >
+      Fakta pesanan. Satu baris = satu pesanan (99.441), semua status ikut. Uang dan jumlah yang kosong
+      bernilai 0. Total bayar (payment_total) tidak selalu sama dengan items_total: bisa ada bunga cicilan,
+      voucher, dan 775 pesanan punya pembayaran tanpa barang.
+    columns:
+      - name: order_id
+        description: "Kunci pesanan."
+        data_tests: [unique]
+      - name: customer_id
+        description: "Pelanggan, mengacu ke dim_customers."
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_id
+      - name: order_status
+        description: "Status pesanan."
+      - name: purchased_at
+        description: "Waktu pesanan dibuat."
+      - name: purchase_month
+        description: "Tanggal pertama pada bulan pesanan dibuat, untuk pengelompokan per bulan."
+      - name: approved_at
+        description: "Waktu pembayaran disetujui."
+      - name: delivered_to_carrier_at
+        description: "Waktu diserahkan ke jasa kirim."
+      - name: delivered_to_customer_at
+        description: "Waktu sampai ke pelanggan."
+      - name: estimated_delivery_at
+        description: "Perkiraan waktu sampai yang dijanjikan."
+      - name: delivery_days
+        description: "Lama dari pesanan dibuat sampai sampai, dalam hari. Kosong kalau belum sampai."
+      - name: is_delivered_late
+        description: "True kalau sampai setelah perkiraan. Kosong kalau belum sampai."
+      - name: item_count
+        description: "Jumlah barang. 0 untuk 775 pesanan tanpa barang."
+      - name: seller_count
+        description: "Jumlah penjual berbeda."
+      - name: items_price
+        description: "Jumlah harga barang (BRL), tanpa ongkir."
+      - name: freight_total
+        description: "Jumlah ongkos kirim (BRL)."
+      - name: items_total
+        description: "Harga barang ditambah ongkir (BRL)."
+      - name: payment_total
+        description: "Jumlah semua pembayaran (BRL). 0 untuk 1 pesanan tanpa pembayaran."
+      - name: main_payment_type
+        description: "Cara bayar dengan nilai terbesar."
+      - name: max_installments
+        description: "Cicilan terbanyak di antara pembayaran pesanan."
+      - name: review_score
+        description: "Bintang ulasan terbaru (1 sampai 5). Kosong untuk 768 pesanan tanpa ulasan."
+
+  - name: fct_order_items
+    description: "Fakta barang pesanan. Satu baris = satu barang di dalam pesanan (112.650). Untuk analisis per produk dan kategori."
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [order_id, order_item_id]
+    columns:
+      - name: order_id
+        description: "Pesanan, mengacu ke fct_orders."
+      - name: order_item_id
+        description: "Nomor urut barang di dalam pesanan."
+      - name: product_id
+        description: "Produk, mengacu ke dim_products."
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_products')
+                field: product_id
+      - name: seller_id
+        description: "Penjual barang (tanpa tabel dimensi penjual)."
+      - name: customer_id
+        description: "Pelanggan pada pesanan ini."
+      - name: order_status
+        description: "Status pesanan."
+      - name: purchased_at
+        description: "Waktu pesanan dibuat."
+      - name: purchase_month
+        description: "Tanggal pertama pada bulan pesanan dibuat."
+      - name: shipping_limit_at
+        description: "Batas waktu penjual menyerahkan barang ke jasa kirim."
+      - name: price
+        description: "Harga barang (BRL)."
+      - name: freight_value
+        description: "Ongkos kirim barang (BRL)."
+      - name: item_total
+        description: "Harga ditambah ongkir untuk barang ini (BRL)."
+
+  - name: dim_customers
+    description: "Dimensi pelanggan. Satu baris = satu customer_id (99.441). Orang yang sama bisa punya beberapa customer_id."
+    columns:
+      - name: customer_id
+        description: "Kunci pelanggan; berganti tiap pesanan."
+        data_tests: [unique]
+      - name: customer_unique_id
+        description: "Orang aslinya (96.096 orang)."
+      - name: zip_code_prefix
+        description: "5 digit kode pos."
+      - name: city
+        description: "Kota, huruf kecil."
+      - name: state
+        description: "Negara bagian, 2 huruf besar."
+      - name: latitude
+        description: "Rata-rata garis lintang kode pos. Kosong pada 279 pelanggan."
+      - name: longitude
+        description: "Rata-rata garis bujur kode pos. Kosong pada 279 pelanggan."
+
+  - name: dim_products
+    description: "Dimensi produk. Satu baris = satu produk (32.951)."
+    columns:
+      - name: product_id
+        description: "Kunci produk."
+        data_tests: [unique]
+      - name: category_name
+        description: "Kategori (Portugis). Kosong pada 610 produk."
+      - name: category_name_english
+        description: "Kategori (Inggris). Kosong pada 610 produk tanpa kategori dan 13 produk tanpa terjemahan."
+      - name: name_length
+        description: "Panjang nama produk dalam karakter."
+      - name: description_length
+        description: "Panjang deskripsi dalam karakter."
+      - name: photos_qty
+        description: "Jumlah foto."
+      - name: weight_g
+        description: "Berat dalam gram."
+      - name: length_cm
+        description: "Panjang kemasan (cm)."
+      - name: height_cm
+        description: "Tinggi kemasan (cm)."
+      - name: width_cm
+        description: "Lebar kemasan (cm)."
