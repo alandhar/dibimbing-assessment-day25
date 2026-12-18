@@ -61,7 +61,7 @@ Sembilan file CSV. Nomor 1–5 adalah tabel minimal yang diminta assignment. Sem
 
 File `models/staging/_olist__sources.yml` mendeklarasikan sembilan tabel di schema `raw` sebagai source `olist`. Source tidak membuat atau mengubah data: ia memberi nama yang bersih (misalnya `orders` untuk tabel `olist_orders_dataset`) dan memeriksa tabel mentah sebelum diolah. Model staging membacanya dengan `{{ source('olist', 'orders') }}`.
 
-Ada 31 pemeriksaan di source, semuanya lolos: kunci unik dan tidak kosong, hubungan antar tabel (misalnya setiap barang punya pesanan, produk, dan penjual), dan nilai yang diperbolehkan untuk status pesanan, cara bayar, dan bintang ulasan. Jalankan dengan `docker compose run --rm dbt dbt test --select "source:olist"`. Paket `dbt_utils` (lihat `packages.yml`) dipasang dengan `dbt deps` untuk memeriksa kunci gabungan dua kolom.
+Source hanya punya 3 pemeriksaan, sengaja sedikit: `order_id` di `orders` unik dan tidak kosong, dan setiap `customer_id` di `orders` ada di tabel `customers`. Pemeriksaan lainnya (kunci, hubungan antar tabel, nilai yang diperbolehkan) ada di staging dan mart. Jalankan dengan `docker compose run --rm dbt dbt test --select "source:olist"`. Paket `dbt_utils` (lihat `packages.yml`) dipasang dengan `dbt deps` untuk pemeriksaan di lapisan berikutnya.
 
 Hal yang ditemukan di data mentah dan dicatat di deskripsi source:
 

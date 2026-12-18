@@ -2,8 +2,9 @@ version: 2
 
 # Source = daftar tabel mentah yang menjadi titik awal dbt.
 # Tabel ini sudah dimuat oleh `dbt seed` ke schema `raw`; di sini hanya dideklarasikan, diberi
-# nama yang bersih (identifier = nama tabel asli di database), dan diperiksa.
+# nama yang bersih (identifier = nama tabel asli di database), dan diberi keterangan.
 # Model staging membacanya dengan {{ source('olist', 'orders') }}.
+# Tes di source sengaja sedikit (3); pemeriksaan lainnya ada di staging dan mart.
 sources:
   - name: olist
     description: "Data e-commerce Olist (Brasil, 2016-2018) yang dimuat apa adanya ke schema raw."
@@ -20,53 +21,19 @@ sources:
           - name: customer_id
             description: "Pelanggan pada pesanan ini (satu customer_id dipakai untuk satu pesanan)."
             data_tests:
-              - not_null
               - relationships:
                   arguments:
                     to: source('olist', 'customers')
                     field: customer_id
-          - name: order_status
-            description: "Status pesanan."
-            data_tests:
-              - accepted_values:
-                  arguments:
-                    values: [created, approved, invoiced, processing, shipped, delivered, unavailable, canceled]
-          - name: order_purchase_timestamp
-            description: "Waktu pesanan dibuat."
-            data_tests: [not_null]
           - name: order_delivered_customer_date
             description: "Waktu barang sampai. Kosong untuk pesanan yang belum terkirim; tidak diisi tebakan."
 
       - name: order_items
         identifier: olist_order_items_dataset
         description: "Barang di dalam pesanan. Satu baris = satu barang; pesanan bisa punya banyak baris."
-        data_tests:
-          - dbt_utils.unique_combination_of_columns:
-              arguments:
-                combination_of_columns: [order_id, order_item_id]
         columns:
-          - name: order_id
-            data_tests:
-              - not_null
-              - relationships:
-                  arguments:
-                    to: source('olist', 'orders')
-                    field: order_id
-          - name: product_id
-            data_tests:
-              - relationships:
-                  arguments:
-                    to: source('olist', 'products')
-                    field: product_id
-          - name: seller_id
-            data_tests:
-              - relationships:
-                  arguments:
-                    to: source('olist', 'sellers')
-                    field: seller_id
           - name: price
             description: "Harga barang (BRL). Bertipe double di raw; di staging diubah ke numeric."
-            data_tests: [not_null]
           - name: freight_value
             description: "Ongkos kirim (BRL)."
 
@@ -74,18 +41,13 @@ sources:
         identifier: olist_customers_dataset
         description: "Pelanggan. customer_id unik per pesanan; customer_unique_id adalah orang yang sama dan bisa muncul berkali-kali."
         columns:
-          - name: customer_id
-            data_tests: [unique, not_null]
           - name: customer_unique_id
             description: "Orang aslinya. Dipakai untuk menghitung pelanggan yang membeli ulang."
-            data_tests: [not_null]
 
       - name: products
         identifier: olist_products_dataset
         description: "Produk. Satu baris = satu produk. 610 produk tidak punya kategori."
         columns:
-          - name: product_id
-            data_tests: [unique, not_null]
           - name: product_category_name
             description: "Kategori dalam bahasa Portugis. Boleh kosong."
           - name: product_name_lenght
@@ -96,56 +58,22 @@ sources:
       - name: order_payments
         identifier: olist_order_payments_dataset
         description: "Pembayaran. Satu pesanan bisa dibayar dengan beberapa cara, jadi banyak baris per pesanan."
-        data_tests:
-          - dbt_utils.unique_combination_of_columns:
-              arguments:
-                combination_of_columns: [order_id, payment_sequential]
         columns:
-          - name: order_id
-            data_tests:
-              - not_null
-              - relationships:
-                  arguments:
-                    to: source('olist', 'orders')
-                    field: order_id
-          - name: payment_type
-            data_tests:
-              - accepted_values:
-                  arguments:
-                    values: [credit_card, boleto, voucher, debit_card, not_defined]
           - name: payment_value
             description: "Nilai pembayaran (BRL). Bertipe double di raw; di staging diubah ke numeric."
-            data_tests: [not_null]
 
       - name: order_reviews
         identifier: olist_order_reviews_dataset
         description: >
           Ulasan pembeli. review_id dan order_id TIDAK unik di sini (ada ulasan ganda per pesanan,
-          98.673 pesanan untuk 99.224 baris), jadi sengaja tidak dites unique. Dirapikan di intermediate.
+          98.673 pesanan untuk 99.224 baris). Dirapikan di intermediate.
         columns:
-          - name: review_id
-            data_tests: [not_null]
-          - name: order_id
-            data_tests:
-              - not_null
-              - relationships:
-                  arguments:
-                    to: source('olist', 'orders')
-                    field: order_id
           - name: review_score
             description: "Bintang 1 sampai 5."
-            data_tests:
-              - accepted_values:
-                  arguments:
-                    values: [1, 2, 3, 4, 5]
-                    quote: false
 
       - name: sellers
         identifier: olist_sellers_dataset
         description: "Penjual. Satu baris = satu penjual."
-        columns:
-          - name: seller_id
-            data_tests: [unique, not_null]
 
       - name: geolocation
         identifier: olist_geolocation_dataset
@@ -155,11 +83,7 @@ sources:
         columns:
           - name: geolocation_zip_code_prefix
             description: "Kode pos (teks, supaya angka 0 di depan tidak hilang)."
-            data_tests: [not_null]
 
       - name: category_translation
         identifier: product_category_name_translation
         description: "Terjemahan nama kategori dari Portugis ke Inggris. 13 kategori produk tidak punya terjemahan."
-        columns:
-          - name: product_category_name
-            data_tests: [unique, not_null]
