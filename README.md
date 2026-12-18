@@ -125,6 +125,25 @@ Pemeriksaan di mart: kunci `fct_orders`, `dim_customers`, `dim_products` unik, k
 
 Hasil verifikasi dengan query (pesanan `delivered`): penjualan per bulan dari `fct_orders` sama persis dengan hitungan langsung dari staging untuk semua bulan (misalnya 2018-08: 6.351 pesanan, R$ 838.576,64), dan total penjualan semua kategori dari `fct_order_items` (R$ 13.221.498,11) sama dengan staging. Lima kategori terlaku: health_beauty, watches_gifts, bed_bath_table, sports_leisure, computers_accessories. Dari 96.476 pesanan yang sudah sampai, 8,11% terlambat.
 
+## Hasil menjalankan seluruh pipeline
+
+Perintah: `docker compose run --rm dbt dbt build` (seed, model, dan tes dalam satu alur, sesuai urutan ketergantungan). Dijalankan dari awal pada 18 Desember 2026, 4 thread, ke database Neon.
+
+| Hasil | Jumlah |
+|---|--:|
+| Seed dimuat ke `raw` | 9 |
+| Model view (staging dan intermediate) | 13 |
+| Model tabel (mart) | 4 |
+| Tes (generic dan singular) | 20 |
+| **Total langkah: lolos / peringatan / error / dilewati** | **46 / 0 / 0 / 0** |
+| Waktu total | 8 menit 41 detik |
+
+Waktu per seed (baris dimuat): `geolocation` 505,7 detik (1.000.163), `order_items` 176,9 detik (112.650), `orders` 168,6 detik (99.441), `order_reviews` 158,1 detik (99.224), `order_payments` 124,3 detik (103.886), `customers` 97,4 detik (99.441), `products` 68,0 detik (32.951), `sellers` 5,3 detik (3.095), `product_category_name_translation` 5,0 detik (71). Model dan tes sesudah seed selesai dalam hitungan detik (tiap view atau tabel 1 sampai 2 detik, tiap tes kurang dari 2 detik).
+
+Setelah seed ulang, jumlah baris di `raw` sama persis dengan sebelumnya (99.441 pesanan, 112.650 barang, 1.000.163 titik lokasi, dst.), dan total `payment_total` di `fct_orders` tetap R$ 16.008.872,12.
+
+Catatan: hampir seluruh waktu habis di `dbt seed`, terutama `geolocation` (satu juta baris dikirim lewat internet ke Neon). Ini alasan di bagian keterbatasan bahwa tabel besar sebaiknya dimuat dengan `COPY`, bukan `dbt seed`.
+
 ## Daftar Model
 
 Model adalah satu file SQL yang menghasilkan satu tabel atau view.
